@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://psylyn.com/sitemap.xml
