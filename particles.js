@@ -11,15 +11,24 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const finePointer = matchMedia('(pointer: fine)');
   let width = 0, height = 0, particles = [], frame = 0, last = 0;
-  let visible = false, pointer = null;
+  let visible = false, pointer = null, scrolling = false, scrollTimer;
+  // Cache the glow once rather than running a blur for every particle every frame.
+  const glow = document.createElement('canvas'); glow.width = glow.height = 32;
+  const gc = glow.getContext('2d');
+  if (!gc) { canvas.remove(); continue; }
+  const gradient = gc.createRadialGradient(16,16,0,16,16,16);
+  gradient.addColorStop(0,'rgba(225,235,255,1)');
+  gradient.addColorStop(.2,'rgba(195,205,255,.8)');
+  gradient.addColorStop(1,'rgba(170,170,255,0)');
+  gc.fillStyle=gradient;gc.fillRect(0,0,32,32);
   const random = (min, max) => min + Math.random() * (max - min);
   function resize() {
     const rect = host.getBoundingClientRect();
     width = rect.width; height = rect.height;
-    const scale = Math.min(devicePixelRatio || 1, 2);
+    const scale = 1;
     canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    const count = width < 450 ? 48 : 86;
+    const count = width < 450 ? 24 : 44;
     particles = Array.from({length: count}, () => ({
       x: random(0, width), y: random(0, height), r: random(.9, 2.4),
       vx: random(-5, 5), vy: random(-12, -3), phase: random(0, Math.PI * 2)
@@ -44,7 +53,7 @@
     // A sparse constellation around the portrait, leaving its center unobscured.
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
-      for (let j = i + 1; j < particles.length; j++) {
+      for (let j = i + 1; j < Math.min(particles.length, i + 7); j++) {
         const q = particles[j], distance = Math.hypot(p.x - q.x, p.y - q.y);
         if (distance < 75) {
           ctx.strokeStyle = `rgba(174,187,255,${.17 * (1 - distance / 75)})`;
@@ -53,15 +62,16 @@
       }
       const center = p.x > width * .32 && p.x < width * .68 && p.y > height * .2 && p.y < height * .75;
       const alpha = (center && !isFox ? .22 : .8) + Math.sin(time * .001 + p.phase) * .12;
-      ctx.fillStyle = `rgba(205,220,255,${alpha})`;
-      ctx.shadowColor = '#aaaaff'; ctx.shadowBlur = 7;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.globalAlpha = alpha;
+      const size = p.r * 7;
+      ctx.drawImage(glow, p.x-size/2, p.y-size/2, size, size);
+      ctx.globalAlpha = 1;
     }
   }
   function tick(now) {
     frame = 0;
-    if (!visible || document.hidden || reduced.matches) return;
-    if (!last || now - last >= 32) {
+    if (!visible || document.hidden || reduced.matches || scrolling) return;
+    if (!last || now - last >= 40) {
       const dt = last ? Math.min((now - last) / 1000, .06) : 0;
       draw(dt, now); last = now;
     }
@@ -70,7 +80,7 @@
   function sync() {
     cancelAnimationFrame(frame); frame = 0; last = 0;
     if (reduced.matches) { pointer = null; draw(0, 0); }
-    else if (visible && !document.hidden) frame = requestAnimationFrame(tick);
+    else if (visible && !document.hidden && !scrolling) frame = requestAnimationFrame(tick);
   }
   host.addEventListener('pointermove', event => {
     if (!finePointer.matches || reduced.matches) return;
@@ -82,6 +92,10 @@
   new IntersectionObserver(entries => { visible = entries[0].isIntersecting; sync(); }).observe(host);
   reduced.addEventListener('change', sync);
   document.addEventListener('visibilitychange', sync);
+  window.addEventListener('scroll', () => {
+    scrolling = true; cancelAnimationFrame(frame); frame=0; clearTimeout(scrollTimer);
+    scrollTimer=setTimeout(() => {scrolling=false;sync();},180);
+  }, {passive:true});
   window.addEventListener('pagehide', () => { cancelAnimationFrame(frame); });
   window.addEventListener('pageshow', sync);
   }

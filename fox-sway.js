@@ -23,7 +23,7 @@ function initializeFoxSway(host) {
     canvas.setAttribute('aria-hidden', 'true');
     let gl = null;
     try {
-        gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: false });
+        gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: false, powerPreference: 'low-power' });
     }
     catch { }
     if (!gl)
@@ -53,7 +53,7 @@ function initializeFoxSway(host) {
         return;
     gl.useProgram(program);
     const vertices = [];
-    const cols = 40, rows = 28;
+    const cols = 24, rows = 16;
     for (let y = 0; y < rows; y++)
         for (let x = 0; x < cols; x++) {
             const a = x / cols, b = y / rows, c = (x + 1) / cols, d = (y + 1) / rows;
@@ -71,18 +71,18 @@ function initializeFoxSway(host) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     const clock = gl.getUniformLocation(program, 'time');
-    let ready = false, visible = false, raf = 0, previous = 0, time = 0, disposed = false, lost = false;
+    let ready = false, visible = false, raf = 0, previous = 0, time = 0, disposed = false, lost = false, scrolling = false, scrollTimer;
     host.append(canvas);
-    function resize() { const r = host.getBoundingClientRect(), scale = Math.min(devicePixelRatio || 1, 1.5); canvas.width = Math.max(1, Math.round(r.width * scale)); canvas.height = Math.max(1, Math.round(r.height * scale)); gl.viewport(0, 0, canvas.width, canvas.height); }
-    function draw(now) { raf = 0; if (!ready || !visible || document.hidden || reducedMotion() || disposed || lost)
-        return; if (!previous || now - previous >= 32) {
+    function resize() { const r = host.getBoundingClientRect(), scale = 1; canvas.width = Math.max(1, Math.round(r.width * scale)); canvas.height = Math.max(1, Math.round(r.height * scale)); gl.viewport(0, 0, canvas.width, canvas.height); }
+    function draw(now) { raf = 0; if (!ready || !visible || document.hidden || reducedMotion() || disposed || lost || scrolling)
+        return; if (!previous || now - previous >= 40) {
         time += previous ? Math.min((now - previous) / 1000, .1) : 0;
         previous = now;
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.uniform1f(clock, time);
         gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 2);
     } raf = requestAnimationFrame(draw); }
-    function sync() { cancelAnimationFrame(raf); raf = 0; previous = 0; const enabled = ready && !reducedMotion() && !lost; host.classList.toggle('fox-sway-ready', enabled); host.dataset.foxSway = enabled ? 'enabled' : 'static'; if (enabled && visible && !document.hidden && !disposed)
+    function sync() { cancelAnimationFrame(raf); raf = 0; previous = 0; const enabled = ready && !reducedMotion() && !lost; host.classList.toggle('fox-sway-ready', enabled); host.dataset.foxSway = enabled ? 'enabled' : 'static'; if (enabled && visible && !document.hidden && !disposed && !scrolling)
         raf = requestAnimationFrame(draw); }
     function upload() { if (disposed || !source.naturalWidth || lost)
         return; try {
@@ -105,10 +105,12 @@ function initializeFoxSway(host) {
     sizes.observe(host);
     const off = onMotion(sync);
     document.addEventListener('visibilitychange', sync);
+    const scroll = () => {scrolling=true;cancelAnimationFrame(raf);raf=0;clearTimeout(scrollTimer);scrollTimer=setTimeout(()=>{scrolling=false;sync();},180);};
+    window.addEventListener('scroll',scroll,{passive:true});
     const contextLost = (e) => { e.preventDefault(); lost = true; sync(); };
     canvas.addEventListener('webglcontextlost', contextLost);
     const destroy = (e) => { if (e.persisted)
-        return; disposed = true; cancelAnimationFrame(raf); observer.disconnect(); sizes.disconnect(); off(); source.removeEventListener('load', upload); document.removeEventListener('visibilitychange', sync); window.removeEventListener('pagehide', destroy); gl.deleteBuffer(buffer); gl.deleteTexture(texture); gl.deleteProgram(program); gl.deleteShader(vs); gl.deleteShader(fs); };
+        return; disposed = true; clearTimeout(scrollTimer); window.removeEventListener('scroll',scroll); cancelAnimationFrame(raf); observer.disconnect(); sizes.disconnect(); off(); source.removeEventListener('load', upload); document.removeEventListener('visibilitychange', sync); window.removeEventListener('pagehide', destroy); gl.deleteBuffer(buffer); gl.deleteTexture(texture); gl.deleteProgram(program); gl.deleteShader(vs); gl.deleteShader(fs); };
     window.addEventListener('pagehide', destroy);
 }
 const fox = document.querySelector('.fox-art');
