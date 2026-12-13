@@ -1,13 +1,13 @@
 // Decorative, bounded Canvas animation. No network, dependencies, or input capture.
 (() => {
-  const host = document.querySelector('.hero-art');
-  if (!host) return;
+  for (const host of document.querySelectorAll('.hero-art, .fox-art')) {
+  const isFox = host.classList.contains('fox-art');
   const canvas = document.createElement('canvas');
   canvas.className = 'particle-field';
   canvas.setAttribute('aria-hidden', 'true');
   host.append(canvas);
   const ctx = canvas.getContext('2d');
-  if (!ctx) { canvas.remove(); return; }
+  if (!ctx) { canvas.remove(); continue; }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const finePointer = matchMedia('(pointer: fine)');
   let width = 0, height = 0, particles = [], frame = 0, last = 0;
@@ -19,9 +19,9 @@
     const scale = Math.min(devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    const count = width < 450 ? 34 : 66;
+    const count = width < 450 ? 48 : 86;
     particles = Array.from({length: count}, () => ({
-      x: random(0, width), y: random(0, height), r: random(.7, 2),
+      x: random(0, width), y: random(0, height), r: random(.9, 2.4),
       vx: random(-5, 5), vy: random(-12, -3), phase: random(0, Math.PI * 2)
     }));
     draw(0, 0);
@@ -52,7 +52,7 @@
         }
       }
       const center = p.x > width * .32 && p.x < width * .68 && p.y > height * .2 && p.y < height * .75;
-      const alpha = (center ? .22 : .65) + Math.sin(time * .001 + p.phase) * .12;
+      const alpha = (center && !isFox ? .22 : .8) + Math.sin(time * .001 + p.phase) * .12;
       ctx.fillStyle = `rgba(205,220,255,${alpha})`;
       ctx.shadowColor = '#aaaaff'; ctx.shadowBlur = 7;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
@@ -84,4 +84,5 @@
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('pagehide', () => { cancelAnimationFrame(frame); });
   window.addEventListener('pageshow', sync);
+  }
 })();
